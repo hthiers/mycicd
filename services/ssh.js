@@ -51,6 +51,9 @@ async function deployContainer(host, username, password, imageName, containerNam
 
     // Build docker run command with optional port mapping and environment variables
     let dockerRunCmd = `docker run -d --name ${containerName}`;
+    // Inline env flags, remembered so their values can be masked in error messages
+    let inlineEnvFlags = '';
+    let maskedEnvFlags = '';
 
     // Attach to a specific Docker network (default network if empty)
     const network = networkName ? networkName.trim() : '';
@@ -90,7 +93,7 @@ async function deployContainer(host, username, password, imageName, containerNam
         // Write env file content using base64 to avoid shell escaping issues
         const envContent = envLines.map(line => line.trim()).join('\n');
         const base64Content = Buffer.from(envContent).toString('base64');
-        await executeCommand(ssh, `echo "${base64Content}" | base64 -d > ${envFilePath}`, logCallback, true);
+        await executeCommand(ssh, `echo "${base64Content}" | base64 -d > ${envFilePath}`, logCallback, true, `write env file ${envFilePath}`);
 
         dockerRunCmd += ` --env-file ${envFilePath}`;
         logCallback(`Environment variables: ${envLines.length} variable(s) set via env file`);
@@ -99,7 +102,10 @@ async function deployContainer(host, username, password, imageName, containerNam
         envLines.forEach(line => {
           const trimmedLine = line.trim();
           if (trimmedLine) {
-            dockerRunCmd += ` -e "${trimmedLine}"`;
+            const flag = ` -e "${trimmedLine}"`;
+            dockerRunCmd += flag;
+            inlineEnvFlags += flag;
+            maskedEnvFlags += ` -e "${trimmedLine.split('=')[0]}=***"`;
           }
         });
         logCallback(`Environment variables: ${envLines.length} variable(s) set inline`);
@@ -122,7 +128,8 @@ async function deployContainer(host, username, password, imageName, containerNam
 
     // Run new container
     logCallback(`Starting new container ${containerName}...`);
-    await executeCommand(ssh, dockerRunCmd, logCallback);
+    const safeRunCmd = dockerRunCmd.replace(inlineEnvFlags, () => maskedEnvFlags);
+    await executeCommand(ssh, dockerRunCmd, logCallback, false, safeRunCmd);
 
     logCallback('Container deployed successfully');
 
@@ -147,7 +154,9 @@ async function deployContainer(host, username, password, imageName, containerNam
   }
 }
 
-async function executeCommand(ssh, command, logCallback, silent = false) {
+// displayCommand replaces the command in error messages (which end up in job logs)
+// whenever the command itself carries secrets
+async function executeCommand(ssh, command, logCallback, silent = false, displayCommand = command) {
   const result = await ssh.execCommand(command);
 
   if (!silent) {
@@ -161,7 +170,7 @@ async function executeCommand(ssh, command, logCallback, silent = false) {
   }
 
   if (result.code !== 0) {
-    throw new Error(`Command failed with exit code ${result.code}: ${command}`);
+    throw new Error(`Command failed with exit code ${result.code}: ${displayCommand}`);
   }
 
   return result;

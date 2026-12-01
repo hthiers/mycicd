@@ -118,7 +118,7 @@ async function writeEnvFile(ssh, remotePath, envFileContent, logCallback) {
   logCallback('Writing .env file...');
   const base64Content = Buffer.from(envFileContent).toString('base64');
   const remoteEnvPath = path.posix.join(remotePath, '.env');
-  await sshService.executeCommand(ssh, `echo "${base64Content}" | base64 -d > "${remoteEnvPath}"`, logCallback, true);
+  await sshService.executeCommand(ssh, `echo "${base64Content}" | base64 -d > "${remoteEnvPath}"`, logCallback, true, `write ${remoteEnvPath}`);
   logCallback('.env file written');
 }
 

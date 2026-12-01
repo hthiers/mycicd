@@ -149,9 +149,11 @@ app.post('/api/deploy', async (req, res) => {
   }
 
   try {
+    // This is stored in job history and returned by the jobs API: no secrets here,
+    // which includes envVars and envFileContent
     const config = deployType === 'php'
-      ? { deployType, projectPath, sshHost, remotePath, ignorePatterns, envFileContent, postDeployCommands }
-      : { deployType, projectPath, dockerfileName, contextPath, imageName, imageTag, sshHost, containerName, hostPort, containerPort, buildPlatform, envVars, useEnvFile, volumes, networkName, restartPolicy };
+      ? { deployType, projectPath, sshHost, remotePath, ignorePatterns, postDeployCommands }
+      : { deployType, projectPath, dockerfileName, contextPath, imageName, imageTag, sshHost, containerName, hostPort, containerPort, buildPlatform, useEnvFile, volumes, networkName, restartPolicy };
     const jobId = await db.createJob(config);
 
     // Store active job in memory for real-time updates
