@@ -5,11 +5,11 @@ A lightweight web-based CI/CD tool with two deployment pipelines:
 1. **Docker**: build an image, push it to Docker Hub, and run it as a container on a remote server via SSH.
 2. **PHP / Nginx (VPS)**: sync only new/modified project files to a remote directory via SFTP checksum diffing (no containers), then optionally run post-deploy commands (composer, artisan, etc.) — for apps that run directly on a VPS (e.g. Laravel behind Nginx).
 
-Single-admin login gates the whole app; per-account encryption protects stored credentials. Built with Node.js, Express, MySQL, and a single-page HTML frontend.
+Single-admin login gates the whole app; per-account encryption protects stored credentials. Built with Node.js, Express, embedded SQLite (better-sqlite3), and a single-page HTML frontend.
 
 ## Tech Stack
 - **Backend**: Node.js, Express.js
-- **Database**: MySQL 2, configured via `.env` (see Database Configuration below)
+- **Database**: SQLite via better-sqlite3, single file at `DB_PATH` (see Database Configuration below)
 - **Docker**: dockerode library for Docker API interaction
 - **SSH/SFTP**: node-ssh for remote server deployment and file transfer (both pipelines)
 - **Auth**: express-session (server-side session) + bcrypt password hashing
@@ -28,10 +28,14 @@ mycicd/
 │   ├── phpDeploy.js         # PHP/Nginx file-sync deployment (checksum diff over SFTP)
 │   ├── crypto.js            # AES-256-GCM encryption/decryption
 │   ├── auth.js              # Password hashing + DEK wrap/unwrap
-│   └── database.js          # MySQL database operations
+│   └── database.js          # SQLite database operations
+├── scripts/
+│   └── migrate-mysql-to-sqlite.js  # One-off copy of the old MySQL DB into SQLite
 ├── public/
 │   └── index.html           # Single-page web interface
-├── .env                      # PORT, SESSION_SECRET, DB_* (gitignored)
+├── data/                     # SQLite DB file (gitignored)
+├── backups/                  # Manual DB dumps (gitignored)
+├── .env                      # PORT, SESSION_SECRET, DB_PATH (gitignored)
 ├── .env.example               # Template for .env
 ├── package.json
 └── README.md
@@ -43,7 +47,7 @@ mycicd/
 - Express server, port from `.env` (`PORT`, defaults to 3001)
 - Refuses to start if `SESSION_SECRET` is missing from `.env`
 - Session-based auth gates every `/api/*` route except `/api/auth/*` (see Security)
-- In-memory active job tracking (Map) + MySQL persistence
+- In-memory active job tracking (Map) + SQLite persistence
 - Routes deployments by `config.deployType` (`'docker'` default, or `'php'`):
   - `runDockerDeployment()`: build → push → SSH container deploy
   - `runPhpDeployment()`: delegates to `services/phpDeploy.js`
@@ -111,26 +115,25 @@ Login + envelope encryption for the single admin account:
 - The unwrapped DEK lives only in an in-memory `dekMap` in `server.js`, keyed by session ID — never persisted, never in the cookie, lost on logout or server restart (any project loaded mid-session will need the user to log in again after a restart)
 
 #### 7. services/database.js
-MySQL database with four tables (all utf8mb4). Connection config comes from `.env` (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`), falling back to `localhost:3306 root/root cicd_tool_v2` if unset.
+SQLite database (better-sqlite3, synchronous driver wrapped in the same `async` function API the MySQL version had, so `server.js` didn't change) with four tables. File path comes from `DB_PATH` in `.env` (relative to project root or absolute), default `data/mycicd.db`; the directory is created on startup. WAL journal mode. Timestamps are stored as ISO-8601 UTC strings with milliseconds (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`); `projects.updated_at` is set explicitly in `updateProject()` (SQLite has no `ON UPDATE`).
 
-**users table:** single admin account — `username`, `password_hash` (bcrypt), `dek_salt`/`dek_iv`/`dek_tag`/`dek_encrypted` (wrapped DEK).
+**users table:** single admin account — `username` (`COLLATE NOCASE`, mirrors the old MySQL case-insensitive collation), `password_hash` (bcrypt), `dek_salt`/`dek_iv`/`dek_tag`/`dek_encrypted` (wrapped DEK).
 
 **projects table:**
 - Stores deployment configurations with encrypted credentials
-- Fields: id, name, config (JSON as TEXT utf8mb4), created_at, updated_at
+- Fields: id, name, config (JSON as TEXT), created_at, updated_at
 - `config` holds `deployType` plus every field relevant to that type (Docker fields are `null`/absent for `php` projects and vice versa). Secret fields (`dockerHubPassword`, `sshPassword`, `sshPrivateKey`, `sshPassphrase`) are encrypted with the account DEK; everything else (including `envFileContent`, which may contain app secrets like `APP_KEY`/DB creds) is stored as plain JSON, consistent with how `envVars` was already handled for Docker.
 
 **jobs table:**
 - Stores deployment job history and logs
-- Fields: id, status, logs (plain string as MEDIUMTEXT utf8mb4), config (JSON as MEDIUMTEXT utf8mb4), created_at
+- Fields: id, status, logs (plain string as TEXT), config (JSON as TEXT), created_at
 - Status values: pending, running, completed, failed
 - **Logs storage**: Plain newline-separated string (not JSON array) for 60-70% space savings
-- MEDIUMTEXT supports up to 16MB of logs per job
 
 **image_tags table:**
 - Tracks Docker image tag history (Docker deploys only; `php` deploys never write here)
 - Fields: id, image_key (username/imagename), tag, job_id, created_at
-- Unique constraint on (image_key, tag, created_at)
+- Unique constraint on (image_key, tag, created_at); duplicates (`SQLITE_CONSTRAINT_UNIQUE`) are silently ignored
 
 #### 8. public/index.html
 Single-page web application:
@@ -189,16 +192,13 @@ Single-page web application:
 - PHP: custom ignore patterns (with glob support), optional `.env` file write, arbitrary ordered post-deploy shell commands, checksum-based partial sync (no full-tree re-upload on every deploy)
 
 ## Database Configuration
-Read from `.env` (see `.env.example`), with hardcoded fallbacks in `services/database.js` if unset:
-- **DB_HOST**: localhost
-- **DB_PORT**: 3306
-- **DB_USER**: root
-- **DB_PASSWORD**: root
-- **DB_NAME**: cicd_tool_v2
-- **Charset**: utf8mb4 with utf8mb4_unicode_ci collation
-- **Auto-migrations**: Automatically converts existing tables to utf8mb4/MEDIUMTEXT on startup
+- **DB_PATH**: SQLite file, default `data/mycicd.db` (gitignored `data/`). A desktop wrapper can point it at a per-user data dir.
+- Schema is created with `CREATE TABLE IF NOT EXISTS` in `createTables()`; no external DB server needed.
+- **Migrating from the old MySQL setup**: `npm run migrate:mysql` (`scripts/migrate-mysql-to-sqlite.js`) reads the legacy `DB_HOST`/`DB_PORT`/`DB_USER`/`DB_PASSWORD`/`DB_NAME` vars, copies all four tables preserving ids and ciphertext (same DEK, so the same login password works), converts timestamps to ISO UTC, and refuses to run if the SQLite file already has data. `mysql2` is only a devDependency for this script.
+- **Backups**: copy the `.db` file (plus `-wal`/`-shm` if present) while the server is stopped, or use `sqlite3 data/mycicd.db ".backup <file>"`.
+- better-sqlite3 is pinned to v12: v13's prebuilt binary segfaults on Node 22.4.
 
-`.env` is gitignored; `.env.example` documents the expected keys (`PORT`, `SESSION_SECRET`, `DB_*`) without real secrets.
+`.env` is gitignored; `.env.example` documents the expected keys (`PORT`, `SESSION_SECRET`, `DB_PATH`) without real secrets.
 
 ## Common Operations
 
@@ -206,7 +206,10 @@ Read from `.env` (see `.env.example`), with hardcoded fallbacks in `services/dat
 ```bash
 npm start          # Production mode
 npm run dev        # Development mode with nodemon
+npm run launcher   # (macOS) build ~/Applications/MyCICD.app double-click launcher
 ```
+
+**macOS launcher** (`scripts/macos/build-launcher.sh`): generates a minimal `.app` bundle whose executable is a bash script. Double-click → starts `node server.js` detached (`nohup`, pid in `data/server.pid`, log in `data/server.log`) and opens `http://localhost:$PORT`; if already running, a dialog offers "Abrir" / "Detener servidor"; if something else (e.g. `npm run dev`) already answers on the port, it just opens the browser. Project dir and the absolute `node` path (nvm) are baked in at build time — re-run `npm run launcher` after moving the project or changing Node version (and `npm rebuild better-sqlite3`). The app icon is generated from `public/shaefer-logo-launcher.png` (square, transparent background): scaled to 824px inside a transparent 1024px canvas (macOS safe area), then `sips` + `iconutil` → `Contents/Resources/MyCICD.icns`. If Finder/Dock keeps showing the old icon after a rebuild, remove the app from the Dock and add it again.
 
 ### Making Changes
 
@@ -235,8 +238,8 @@ npm run dev        # Development mode with nodemon
 - Update frontend `getFormData()`/`setFormData()` in index.html
 - Only encrypt fields that are genuinely secret — most PHP/Docker config fields (paths, commands, ports) are stored as plain JSON, matching existing fields like `containerName`/`envVars`
 
-**Changing database connection:**
-- Update `.env` (`DB_HOST`/`DB_PORT`/`DB_USER`/`DB_PASSWORD`/`DB_NAME`); fallbacks live in `services/database.js`
+**Changing database location:**
+- Set `DB_PATH` in `.env`; default lives in `services/database.js`
 
 ### Troubleshooting
 
@@ -266,10 +269,9 @@ npm run dev        # Development mode with nodemon
 **Post-deploy npm/composer commands fail with `EACCES` on a shared cache dir:**
 - Seen with aaPanel's shared Node.js cache (`/www/server/nodejs/cache`) when it has root-owned files from a previous root-run npm. Either `chown -R <uid>:<gid>` the shared cache once, or point the deploy command at a project-local cache (`npm ci --cache <remotePath>/.npm-cache`) so it doesn't depend on shared server state.
 
-**Database connection fails:**
-- Check if MySQL is running: `mysql -u root -p`
-- Verify `.env` DB_* values
-- Ensure MySQL is accessible on the configured host/port
+**Database fails to open:**
+- Check that the directory of `DB_PATH` is writable
+- `Error: ... was compiled against a different Node.js version`: run `npm rebuild better-sqlite3` after changing Node versions
 
 **Decryption fails:**
 - Wrong master password (legacy per-project encryption) or wrong login password (current DEK-based encryption)
@@ -277,11 +279,12 @@ npm run dev        # Development mode with nodemon
 
 ## Design Decisions
 
-### Why MySQL instead of in-memory?
+### Why a persistent DB (SQLite) instead of in-memory?
 - Persistent job history across server restarts
 - Ability to query historical deployments
 - Tag history for duplicate detection
 - Project configurations with encryption
+- SQLite over MySQL: no separate DB server to run, single file — prerequisite for packaging as a desktop app
 
 ### Why in-memory activeJobs Map?
 - Fast real-time log updates during deployment
@@ -336,7 +339,8 @@ Key npm packages (see package.json):
 - node-ssh: SSH client + SFTP (used by both the Docker and PHP pipelines)
 - body-parser: Request body parsing middleware
 - tar-fs: Create tar streams for Docker build context
-- mysql2: MySQL client with promise support
+- better-sqlite3: embedded SQLite driver (native module)
+- mysql2: devDependency, only for the one-off MySQL → SQLite migration script
 - nodemon: Development auto-reload (devDependency)
 
 ## Git Information
@@ -348,9 +352,9 @@ Key npm packages (see package.json):
 - When asked to modify Docker deployment logic, focus on `runDockerDeployment()` in server.js and `services/ssh.js`/`services/docker.js`
 - When asked to modify PHP deployment logic, focus on `runPhpDeployment()` in server.js and `services/phpDeploy.js`
 - When asked about encryption, refer to `services/crypto.js` (primitives) and `services/auth.js` (DEK wrap/unwrap)
-- When debugging, check both `activeJobs` Map (in-memory) and database state
+- When debugging, check both `activeJobs` Map (in-memory) and database state (`data/mycicd.db`)
 - Form field IDs in index.html match config property names in server.js
-- Database migrations are handled in `createTables()` in services/database.js via ALTER TABLE statements
-- DB connection, port, and session secret come from `.env` (not hardcoded) — see `.env.example`
+- Schema lives in `createTables()` in services/database.js; future column changes need explicit `ALTER TABLE ... ADD COLUMN` guarded by a `PRAGMA table_info` check
+- DB file path, port, and session secret come from `.env` (not hardcoded) — see `.env.example`
 - The Docker pipeline assumes Docker is installed both locally (for build) and remotely (for deployment)
 - The PHP pipeline assumes the remote target directory already exists and is writable by the configured SSH user — it will not create it

@@ -13,13 +13,12 @@ A lightweight web-based CI/CD tool for building Docker images, pushing them to D
 - Real-time job monitoring with collapsible logs
 - Project configuration management with encryption
 - Tag history and duplicate detection
-- MySQL database for persistent storage
+- Embedded SQLite database for persistent storage (no separate DB server)
 - Simple web interface
 
 ## Prerequisites
 
-- Node.js (v14 or higher)
-- **MySQL** (running locally on port 3306, default credentials: root/root)
+- Node.js (v22 or higher)
 - Docker installed locally (for building images)
 - Docker installed on remote server (for deployment)
 - Docker Hub account
@@ -32,19 +31,32 @@ A lightweight web-based CI/CD tool for building Docker images, pushing them to D
 npm install
 ```
 
-2. Start the server:
+2. Create `.env` from `.env.example` and set `SESSION_SECRET`.
+
+   Migrating from the old MySQL setup? Run once (reads the `DB_*` MySQL vars from `.env`, writes the SQLite file; refuses to run if it already has data):
+```bash
+npm run migrate:mysql
+```
+
+3. Start the server:
 ```bash
 npm start
 ```
+
+On macOS you can instead build a double-click launcher (no terminal needed afterwards):
+```bash
+npm run launcher   # creates ~/Applications/MyCICD.app
+```
+Opening it starts the server in the background and opens the browser; opening it again lets you open the app or stop the server. Logs go to `data/server.log`.
 
 Or for development with auto-reload:
 ```bash
 npm run dev
 ```
 
-3. Open your browser and navigate to:
+4. Open your browser and navigate to:
 ```
-http://localhost:3000
+http://localhost:3001
 ```
 
 ## Usage
@@ -152,18 +164,17 @@ Delete a project.
 **Current Security Features:**
 - ✅ Master password encryption for stored projects (AES-256-GCM)
 - ✅ SSH key authentication support (more secure than passwords)
-- ✅ MySQL database with utf8mb4 support
+- ✅ Single-file SQLite database (`data/mycicd.db` by default, override with `DB_PATH`)
 - ✅ Credentials encrypted at rest
 - ✅ No credentials in job logs
 
 **For production use, additionally consider:**
-- Using environment variables for database credentials
 - Implementing user authentication and authorization
 - Adding HTTPS support (reverse proxy with nginx/caddy)
 - Implementing rate limiting
 - Adding input validation and sanitization
 - Using a dedicated secrets management system (HashiCorp Vault, AWS Secrets Manager)
-- Database backups and disaster recovery
+- Database backups (copy `data/mycicd.db` while the server is stopped)
 - Monitoring and alerting
 
 ## Customization
