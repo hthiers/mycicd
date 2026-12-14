@@ -8,9 +8,14 @@
 # pid in data/server.pid) and opens the browser. Launching it again while the
 # server runs offers "Abrir" or "Detener servidor".
 #
-# The project path and node binary are baked in at build time: re-run this
-# script if you move the project or switch Node versions (better-sqlite3 is a
-# native module, so after switching Node also run `npm rebuild better-sqlite3`).
+# The project path, node binary and the shell PATH are baked in at build time:
+# re-run this script if you move the project, switch Node versions or install
+# tools in new locations (better-sqlite3 is a native module, so after switching
+# Node also run `npm rebuild better-sqlite3`).
+#
+# Why PATH matters: apps opened from Finder get a minimal PATH
+# (/usr/bin:/bin:/usr/sbin:/sbin), so the server would not find `docker`
+# (/usr/local/bin), its buildx plugin or credential helpers.
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -26,6 +31,12 @@ fi
 mkdir -p "$DEST_DIR"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+
+# PATH for the server: the PATH of the shell running this build, plus common
+# tool locations as a fallback. Stored as a file (not sed-substituted) so
+# unusual characters in PATH entries can't break the launcher script.
+printf '%s' "$(dirname "$NODE_BIN"):$PATH:/opt/homebrew/bin:/usr/local/bin:/Applications/Docker.app/Contents/Resources/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+  > "$APP/Contents/Resources/path"
 
 # App icon: square PNG with transparent background -> .icns.
 # The artwork is scaled to 824px inside a transparent 1024px canvas, which is
@@ -68,6 +79,14 @@ cat > "$APP/Contents/MacOS/launcher" <<'LAUNCHER'
 #!/bin/bash
 PROJECT_DIR="__PROJECT_DIR__"
 NODE_BIN="__NODE_BIN__"
+
+# Finder gives apps a minimal PATH; use the one captured at build time so the
+# server can find docker (and buildx / credential helpers).
+PATH_FILE="$(cd "$(dirname "$0")/../Resources" && pwd)/path"
+if [ -f "$PATH_FILE" ]; then
+  PATH="$(cat "$PATH_FILE")"
+fi
+export PATH
 
 dialog() { osascript -e "$1" 2>/dev/null; }
 

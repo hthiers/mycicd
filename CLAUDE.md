@@ -209,7 +209,7 @@ npm run dev        # Development mode with nodemon
 npm run launcher   # (macOS) build ~/Applications/Shaefer.app double-click launcher
 ```
 
-**macOS launcher** (`scripts/macos/build-launcher.sh`): generates a minimal `.app` bundle whose executable is a bash script. Double-click → starts `node server.js` detached (`nohup`, pid in `data/server.pid`, log in `data/server.log`) and opens `http://localhost:$PORT`; if already running, a dialog offers "Abrir" / "Detener servidor"; if something else (e.g. `npm run dev`) already answers on the port, it just opens the browser. Project dir and the absolute `node` path (nvm) are baked in at build time — re-run `npm run launcher` after moving the project or changing Node version (and `npm rebuild better-sqlite3`). The app icon is generated from `public/shaefer-logo-launcher.png` (square, transparent background): scaled to 824px inside a transparent 1024px canvas (macOS safe area), then `sips` + `iconutil` → `Contents/Resources/Shaefer.icns`. If Finder/Dock keeps showing the old icon after a rebuild, remove the app from the Dock and add it again.
+**macOS launcher** (`scripts/macos/build-launcher.sh`): generates a minimal `.app` bundle whose executable is a bash script. Double-click → starts `node server.js` detached (`nohup`, pid in `data/server.pid`, log in `data/server.log`) and opens `http://localhost:$PORT`; if already running, a dialog offers "Abrir" / "Detener servidor"; if something else (e.g. `npm run dev`) already answers on the port, it just opens the browser. Project dir, the absolute `node` path (nvm) and the shell `PATH` (so `docker`/buildx/credential helpers are found — Finder-launched apps only get `/usr/bin:/bin:/usr/sbin:/sbin`) are baked in at build time — re-run `npm run launcher` after moving the project or changing Node version (and `npm rebuild better-sqlite3`). The app icon is generated from `public/shaefer-logo-launcher.png` (square, transparent background): scaled to 824px inside a transparent 1024px canvas (macOS safe area), then `sips` + `iconutil` → `Contents/Resources/Shaefer.icns`. If Finder/Dock keeps showing the old icon after a rebuild, remove the app from the Dock and add it again.
 
 ### Making Changes
 
@@ -268,6 +268,9 @@ npm run launcher   # (macOS) build ~/Applications/Shaefer.app double-click launc
 
 **Post-deploy npm/composer commands fail with `EACCES` on a shared cache dir:**
 - Seen with aaPanel's shared Node.js cache (`/www/server/nodejs/cache`) when it has root-owned files from a previous root-run npm. Either `chown -R <uid>:<gid>` the shared cache once, or point the deploy command at a project-local cache (`npm ci --cache <remotePath>/.npm-cache`) so it doesn't depend on shared server state.
+
+**`spawn docker ENOENT` when started from Shaefer.app (works with `npm run dev`):**
+- Apps opened from Finder get a minimal PATH (`/usr/bin:/bin:/usr/sbin:/sbin`), and `docker` lives in `/usr/local/bin`. The launcher fixes this by baking the build-time shell PATH into `Contents/Resources/path` and exporting it before starting the server. If a tool installed later isn't found, re-run `npm run launcher` from a terminal where that tool works, then stop/start the server from the launcher.
 
 **Database fails to open:**
 - Check that the directory of `DB_PATH` is writable
