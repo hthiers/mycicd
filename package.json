@@ -1,7 +1,7 @@
 {
-  "name": "simple-cicd",
+  "name": "shaefer",
   "version": "1.0.0",
-  "description": "Simple CI/CD web tool for building and deploying Docker containers",
+  "description": "Shaefer: lightweight CI/CD web tool (Docker and PHP/Nginx deployments)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

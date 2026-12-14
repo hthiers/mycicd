@@ -1,4 +1,4 @@
-# CLAUDE Context File - Custom CI/CD Tool
+# CLAUDE Context File - Shaefer (Custom CI/CD Tool)
 
 ## Project Overview
 A lightweight web-based CI/CD tool with two deployment pipelines:
@@ -206,10 +206,10 @@ Single-page web application:
 ```bash
 npm start          # Production mode
 npm run dev        # Development mode with nodemon
-npm run launcher   # (macOS) build ~/Applications/MyCICD.app double-click launcher
+npm run launcher   # (macOS) build ~/Applications/Shaefer.app double-click launcher
 ```
 
-**macOS launcher** (`scripts/macos/build-launcher.sh`): generates a minimal `.app` bundle whose executable is a bash script. Double-click → starts `node server.js` detached (`nohup`, pid in `data/server.pid`, log in `data/server.log`) and opens `http://localhost:$PORT`; if already running, a dialog offers "Abrir" / "Detener servidor"; if something else (e.g. `npm run dev`) already answers on the port, it just opens the browser. Project dir and the absolute `node` path (nvm) are baked in at build time — re-run `npm run launcher` after moving the project or changing Node version (and `npm rebuild better-sqlite3`). The app icon is generated from `public/shaefer-logo-launcher.png` (square, transparent background): scaled to 824px inside a transparent 1024px canvas (macOS safe area), then `sips` + `iconutil` → `Contents/Resources/MyCICD.icns`. If Finder/Dock keeps showing the old icon after a rebuild, remove the app from the Dock and add it again.
+**macOS launcher** (`scripts/macos/build-launcher.sh`): generates a minimal `.app` bundle whose executable is a bash script. Double-click → starts `node server.js` detached (`nohup`, pid in `data/server.pid`, log in `data/server.log`) and opens `http://localhost:$PORT`; if already running, a dialog offers "Abrir" / "Detener servidor"; if something else (e.g. `npm run dev`) already answers on the port, it just opens the browser. Project dir and the absolute `node` path (nvm) are baked in at build time — re-run `npm run launcher` after moving the project or changing Node version (and `npm rebuild better-sqlite3`). The app icon is generated from `public/shaefer-logo-launcher.png` (square, transparent background): scaled to 824px inside a transparent 1024px canvas (macOS safe area), then `sips` + `iconutil` → `Contents/Resources/Shaefer.icns`. If Finder/Dock keeps showing the old icon after a rebuild, remove the app from the Dock and add it again.
 
 ### Making Changes
 

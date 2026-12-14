@@ -1,4 +1,4 @@
-# Simple CI/CD Tool
+# Shaefer
 
 A lightweight web-based CI/CD tool for building Docker images, pushing them to Docker Hub, and deploying them to remote servers via SSH.
 
@@ -45,7 +45,7 @@ npm start
 
 On macOS you can instead build a double-click launcher (no terminal needed afterwards):
 ```bash
-npm run launcher   # creates ~/Applications/MyCICD.app
+npm run launcher   # creates ~/Applications/Shaefer.app
 ```
 Opening it starts the server in the background and opens the browser; opening it again lets you open the app or stop the server. Logs go to `data/server.log`.
 

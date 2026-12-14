@@ -1,8 +1,8 @@
 #!/bin/bash
-# Builds a double-clickable macOS launcher (MyCICD.app) for this project.
+# Builds a double-clickable macOS launcher (Shaefer.app) for this project.
 #
-#   npm run launcher                  -> ~/Applications/MyCICD.app
-#   bash scripts/macos/build-launcher.sh /some/dir   -> /some/dir/MyCICD.app
+#   npm run launcher                  -> ~/Applications/Shaefer.app
+#   bash scripts/macos/build-launcher.sh /some/dir   -> /some/dir/Shaefer.app
 #
 # The app starts `node server.js` in the background (logs in data/server.log,
 # pid in data/server.pid) and opens the browser. Launching it again while the
@@ -15,7 +15,7 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 DEST_DIR="${1:-$HOME/Applications}"
-APP="$DEST_DIR/MyCICD.app"
+APP="$DEST_DIR/Shaefer.app"
 NODE_BIN="$(command -v node || true)"
 
 if [ -z "$NODE_BIN" ]; then
@@ -33,7 +33,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 ICON_SRC="$PROJECT_DIR/public/shaefer-logo-launcher.png"
 if [ -f "$ICON_SRC" ]; then
   TMP_ICON="$(mktemp -d)"
-  ICONSET="$TMP_ICON/MyCICD.iconset"
+  ICONSET="$TMP_ICON/Shaefer.iconset"
   mkdir -p "$ICONSET"
   sips -z 824 824 "$ICON_SRC" --out "$TMP_ICON/scaled.png" >/dev/null
   sips -p 1024 1024 "$TMP_ICON/scaled.png" --out "$TMP_ICON/master.png" >/dev/null
@@ -41,7 +41,7 @@ if [ -f "$ICON_SRC" ]; then
     sips -z "$s" "$s" "$TMP_ICON/master.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
     sips -z $((s * 2)) $((s * 2)) "$TMP_ICON/master.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
   done
-  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/MyCICD.icns"
+  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Shaefer.icns"
   rm -rf "$TMP_ICON"
 else
   echo "warning: $ICON_SRC not found, building without a custom icon" >&2
@@ -52,13 +52,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>MyCICD</string>
-  <key>CFBundleDisplayName</key><string>MyCICD</string>
-  <key>CFBundleIdentifier</key><string>local.mycicd.launcher</string>
+  <key>CFBundleName</key><string>Shaefer</string>
+  <key>CFBundleDisplayName</key><string>Shaefer</string>
+  <key>CFBundleIdentifier</key><string>local.shaefer.launcher</string>
   <key>CFBundleVersion</key><string>1.0</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>launcher</string>
-  <key>CFBundleIconFile</key><string>MyCICD</string>
+  <key>CFBundleIconFile</key><string>Shaefer</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
 </dict>
 </plist>
@@ -72,7 +72,7 @@ NODE_BIN="__NODE_BIN__"
 dialog() { osascript -e "$1" 2>/dev/null; }
 
 if [ ! -x "$NODE_BIN" ]; then
-  dialog "display dialog \"No se encontró Node en $NODE_BIN. Vuelve a ejecutar: npm run launcher\" buttons {\"OK\"} with icon stop with title \"MyCICD\""
+  dialog "display dialog \"No se encontró Node en $NODE_BIN. Vuelve a ejecutar: npm run launcher\" buttons {\"OK\"} with icon stop with title \"Shaefer\""
   exit 1
 fi
 
@@ -87,12 +87,12 @@ is_ours()   { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
 responds()  { curl -s -o /dev/null --max-time 1 "$URL/api/auth/status"; }
 
 if is_ours; then
-  choice="$(dialog 'button returned of (display dialog "MyCICD ya está corriendo." buttons {"Detener servidor", "Abrir"} default button "Abrir" with title "MyCICD")')"
+  choice="$(dialog 'button returned of (display dialog "Shaefer ya está corriendo." buttons {"Detener servidor", "Abrir"} default button "Abrir" with title "Shaefer")')"
   case "$choice" in
     "Detener servidor")
       kill "$(cat "$PIDFILE")" 2>/dev/null
       rm -f "$PIDFILE"
-      dialog 'display notification "Servidor detenido" with title "MyCICD"'
+      dialog 'display notification "Servidor detenido" with title "Shaefer"'
       ;;
     "Abrir") open "$URL" ;;
   esac
@@ -107,7 +107,7 @@ fi
 
 rm -f "$PIDFILE"
 cd "$PROJECT_DIR" || exit 1
-echo "=== $(date '+%Y-%m-%d %H:%M:%S') starting MyCICD ===" >> "$LOG"
+echo "=== $(date '+%Y-%m-%d %H:%M:%S') starting Shaefer ===" >> "$LOG"
 nohup "$NODE_BIN" server.js >> "$LOG" 2>&1 < /dev/null &
 echo $! > "$PIDFILE"
 disown
@@ -122,7 +122,7 @@ if responds; then
   open "$URL"
 else
   rm -f "$PIDFILE"
-  dialog "display dialog \"No se pudo iniciar MyCICD. Revisa el log:\n$LOG\" buttons {\"OK\"} with icon stop with title \"MyCICD\""
+  dialog "display dialog \"No se pudo iniciar Shaefer. Revisa el log:\n$LOG\" buttons {\"OK\"} with icon stop with title \"Shaefer\""
   exit 1
 fi
 LAUNCHER
